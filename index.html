@@ -224,6 +224,101 @@ body {
     font-size: 30px;
   }
 }
+  /* ===== LIGHTBOX ===== */
+.photo {
+  cursor: pointer;
+}
+
+.photo img,
+.photo video {
+  transition: transform .3s;
+}
+
+.photo:hover img {
+  transform: scale(1.05);
+}
+
+#lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(20, 14, 9, .92);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .3s, visibility .3s;
+  touch-action: pan-y;
+}
+
+#lightbox.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.lb-content {
+  max-width: 92vw;
+  max-height: 85vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform .25s ease, opacity .25s ease;
+}
+
+.lb-content img,
+.lb-content video {
+  max-width: 92vw;
+  max-height: 85vh;
+  border-radius: 10px;
+  box-shadow: 0 10px 50px rgba(0, 0, 0, .5);
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.lb-btn {
+  position: absolute;
+  background: rgba(255, 255, 255, .12);
+  color: white;
+  border: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  font-size: 22px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background .2s;
+  z-index: 2;
+}
+
+.lb-btn:hover {
+  background: rgba(255, 255, 255, .28);
+}
+
+#lb-close { top: 18px; right: 18px; }
+#lb-prev  { left: 18px; top: 50%; transform: translateY(-50%); }
+#lb-next  { right: 18px; top: 50%; transform: translateY(-50%); }
+
+#lb-counter {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(255, 255, 255, .8);
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+
+@media (max-width: 600px) {
+  .lb-btn { width: 40px; height: 40px; font-size: 18px; }
+  #lb-prev { left: 8px; }
+  #lb-next { right: 8px; }
+}
 </style>
 </head>
 
@@ -284,7 +379,14 @@ body {
   <p>05 · 12 · 2026</p>
   <div>Hecho con amor ♥</div>
 </footer>
-
+<!-- LIGHTBOX -->
+<div id="lightbox">
+  <button class="lb-btn" id="lb-close" aria-label="Cerrar">✕</button>
+  <button class="lb-btn" id="lb-prev" aria-label="Anterior">‹</button>
+  <div class="lb-content" id="lb-content"></div>
+  <button class="lb-btn" id="lb-next" aria-label="Siguiente">›</button>
+  <div id="lb-counter"></div>
+</div>
 <script>
 
 // CLOUDINARY
@@ -303,6 +405,8 @@ const supabaseClient = supabase.createClient(
 const gallery = document.getElementById("gallery");
 const displayedPhotos = new Set();
 
+const mediaList = []; // lista de todas las fotos/videos
+
 function addImageToGallery(photo) {
 
   if (displayedPhotos.has(photo.id)) return;
@@ -318,8 +422,9 @@ function addImageToGallery(photo) {
 
     const video = document.createElement("video");
     video.src = photo.url;
-    video.controls = true;
     video.preload = "metadata";
+    video.muted = true;
+    video.playsInline = true;
 
     container.appendChild(video);
 
@@ -333,9 +438,15 @@ function addImageToGallery(photo) {
     container.appendChild(img);
   }
 
+  // Las más nuevas van primero (igual que tu galería con prepend)
+  mediaList.unshift(photo);
   gallery.prepend(container);
-}
 
+  container.addEventListener("click", () => {
+    const index = mediaList.findIndex(p => p.id === photo.id);
+    openLightbox(index);
+  });
+}
 // CARGAR ÁLBUM
 async function loadGallery() {
 
@@ -413,6 +524,93 @@ document
     myWidget.open();
   });
 
+// ===== LIGHTBOX =====
+const lightbox = document.getElementById("lightbox");
+const lbContent = document.getElementById("lb-content");
+const lbCounter = document.getElementById("lb-counter");
+let currentIndex = 0;
+
+function showMedia(index, direction = 0) {
+  currentIndex = (index + mediaList.length) % mediaList.length;
+  const item = mediaList[currentIndex];
+
+  // pequeña animación de entrada
+  lbContent.style.opacity = 0;
+  lbContent.style.transform = `translateX(${direction * 40}px)`;
+
+  setTimeout(() => {
+    lbContent.innerHTML = "";
+
+    if (item.tipo === "video") {
+      const v = document.createElement("video");
+      v.src = item.url;
+      v.controls = true;
+      v.autoplay = true;
+      v.playsInline = true;
+      lbContent.appendChild(v);
+    } else {
+      const img = document.createElement("img");
+      img.src = item.url;
+      img.draggable = false;
+      lbContent.appendChild(img);
+    }
+
+    lbCounter.textContent = `${currentIndex + 1} / ${mediaList.length}`;
+    lbContent.style.opacity = 1;
+    lbContent.style.transform = "translateX(0)";
+  }, 120);
+}
+
+function openLightbox(index) {
+  lightbox.classList.add("open");
+  document.body.style.overflow = "hidden";
+  showMedia(index);
+}
+
+function closeLightbox() {
+  lightbox.classList.remove("open");
+  document.body.style.overflow = "";
+  lbContent.innerHTML = ""; // detiene videos
+}
+
+function nextMedia() { showMedia(currentIndex + 1, 1); }
+function prevMedia() { showMedia(currentIndex - 1, -1); }
+
+document.getElementById("lb-close").addEventListener("click", closeLightbox);
+document.getElementById("lb-next").addEventListener("click", nextMedia);
+document.getElementById("lb-prev").addEventListener("click", prevMedia);
+
+// Cerrar al tocar el fondo oscuro
+lightbox.addEventListener("click", (e) => {
+  if (e.target === lightbox) closeLightbox();
+});
+
+// Teclado
+document.addEventListener("keydown", (e) => {
+  if (!lightbox.classList.contains("open")) return;
+  if (e.key === "Escape") closeLightbox();
+  if (e.key === "ArrowRight") nextMedia();
+  if (e.key === "ArrowLeft") prevMedia();
+});
+
+// Deslizar con el dedo
+let touchStartX = 0;
+let touchStartY = 0;
+
+lightbox.addEventListener("touchstart", (e) => {
+  touchStartX = e.changedTouches[0].clientX;
+  touchStartY = e.changedTouches[0].clientY;
+}, { passive: true });
+
+lightbox.addEventListener("touchend", (e) => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+
+  // solo si el movimiento es más horizontal que vertical
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+    dx < 0 ? nextMedia() : prevMedia();
+  }
+}, { passive: true });
 // INICIAR
 loadGallery();
 
