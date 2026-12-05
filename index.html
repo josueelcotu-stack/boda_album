@@ -591,9 +591,9 @@ body {
   <p>Un día, una promesa, una vida juntos.
   05/12/2026
   </p>
-  <div class="divider-ornament"><span>E &amp; A</span></div>
+  
 </header>
-
+<div class="divider-ornament"><span>E &amp; A</span></div>
 <section class="intro">
   <h2>¡Nuestra historia!</h2>
   <p>
@@ -649,6 +649,7 @@ body {
   <p>05 · 12 · 2026</p>
   <div class="footer-script">Con todo nuestro amor ♥</div>
 </footer>
+  
 <!-- LIGHTBOX -->
 <div id="lightbox">
   <button class="lb-btn" id="lb-close" aria-label="Cerrar">✕</button>
@@ -732,40 +733,79 @@ async function loadGallery() {
   data.forEach(addImageToGallery);
 }
 // WIDGET CLOUDINARY
-const myWidget = cloudinary.createUploadWidget({
+// ACTUALIZACIONES EN TIEMPO REAL
+supabaseClient
+  .channel("album-boda")
+  .on(
+    "postgres_changes",
+    {
+      event: "INSERT",
+      schema: "public",
+      table: "fotos"
+    },
+    (payload) => {
+      addImageToGallery(payload.new);
+    }
+  )
+  .subscribe();
 
+// WIDGET CLOUDINARY
+const myWidget = cloudinary.createUploadWidget({
   cloudName: cloudName,
   uploadPreset: uploadPreset,
   sources: ["local", "camera"],
   multiple: true,
   maxFiles: 10,
-  resourceType: "auto"
-
+  resourceType: "auto",
+  styles: {
+    palette: {
+      window: "#FAF6F0",
+      windowBorder: "#C9B7A2",
+      tabIcon: "#6E4E37",
+      menuIcons: "#5C4D42",
+      textDark: "#2E231D",
+      textLight: "#FAF6F0",
+      link: "#6E4E37",
+      action: "#6E4E37",
+      inProgress: "#6E4E37",
+      complete: "#4A6B53",
+      error: "#A63A3A",
+      sourceBg: "#EFE5D8"
+    }
+  }
 }, async (error, result) => {
-
   if (error) {
-    console.error(error);
+    console.error("Error Cloudinary:", error);
     return;
   }
 
   if (result && result.event === "success") {
+    const autor = document.getElementById("guest-name")?.value.trim() || "";
+    const mensaje = document.getElementById("guest-message")?.value.trim() || "";
 
-    const { data, error } = await supabaseClient
+    const { data, error: dbError } = await supabaseClient
       .from("fotos")
       .insert({
         url: result.info.secure_url,
-        tipo: result.info.resource_type
+        tipo: result.info.resource_type,
+        autor: autor || null,
+        mensaje: mensaje || null
       })
       .select()
       .single();
 
-    if (error) {
-      console.error(error);
-      alert("El archivo se subió, pero no se pudo registrar en el álbum.");
+    if (dbError) {
+      console.error("Error Supabase:", dbError);
+      alert("No se pudo guardar en Supabase: " + dbError.message);
       return;
     }
 
     addImageToGallery(data);
+  }
+
+  if (result && result.event === "close") {
+    const msgInput = document.getElementById("guest-message");
+    if (msgInput) msgInput.value = "";
   }
 });
 
